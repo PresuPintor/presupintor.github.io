@@ -1,0 +1,187 @@
+ <!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PresuPintor</title>
+<style>
+*{box-sizing:border-box}
+body{background:#151515;color:white;font-family:Arial,sans-serif;max-width:750px;margin:auto;padding:16px}
+h1,h2{color:#dfbd73}
+h1{text-align:center;letter-spacing:2px}
+section{background:#242424;padding:18px;border-radius:12px;margin:16px 0}
+label{display:block;margin:12px 0}
+input,select,button{width:100%;padding:12px;border-radius:7px;font-size:16px;border:1px solid #777}
+input,select{margin-top:5px;background:#fff;color:#111}
+button{background:#dfbd73;color:#111;font-weight:bold;margin:8px 0;cursor:pointer}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.room{border-bottom:1px solid #666;padding:12px 0}
+small{color:#ccc}
+.total{font-size:30px;color:#dfbd73;font-weight:bold}
+</style>
+</head>
+<body>
+
+<h1>PRESUPINTOR</h1>
+<p style="text-align:center">Presupuestos profesionales de pintura</p>
+<small>Versión 1.0 de prueba. Tarifas orientativas y modificables.</small>
+
+<section>
+<h2>1. Habitaciones</h2>
+<div id="rooms"></div>
+<button onclick="addRoom()">+ Añadir habitación</button>
+</section>
+
+<section>
+<h2>2. Pintura y materiales</h2>
+<div class="grid">
+<label>Manos de pintura
+<input id="hands" type="number" min="1" value="2"></label>
+<label>Rendimiento m²/litro por mano
+<input id="rend" type="number" min="0.1" step="any" value="10"></label>
+<label>Precio pintura €/litro
+<input id="paint" type="number" min="0" step="any" value="3"></label>
+<label>Margen de desperdicio %
+<input id="waste" type="number" min="0" value="10"></label>
+<label>Protección y consumibles €
+<input id="protect" type="number" min="0" step="any" value="40"></label>
+<label>Otros gastos €
+<input id="other" type="number" min="0" step="any" value="20"></label>
+</div>
+</section>
+
+<section>
+<h2>3. Mano de obra</h2>
+<div class="grid">
+<label>Número de pintores
+<input id="workers" type="number" min="1" value="2"></label>
+<label>Días de trabajo
+<input id="days" type="number" min="0" step="0.5" value="2"></label>
+<label>Horas por jornada
+<input id="hours" type="number" min="1" step="any" value="8"></label>
+<label>Coste empresa €/hora por pintor
+<input id="labor" type="number" min="0" step="any" value="20"></label>
+</div>
+<small>Referencia: piso vacío de 90 m², dos pintores durante dos días. Amueblado: aproximadamente tres días. Ajustar según dificultad.</small>
+</section>
+
+<section>
+<h2>4. Beneficio e impuestos</h2>
+<div class="grid">
+<label>Margen sobre venta %
+<input id="margin" type="number" min="0" max="99" value="20"></label>
+<label>IVA %
+<select id="vat">
+<option value="21">21%</option>
+<option value="10">10%</option>
+</select></label>
+</div>
+<small>Comprueba qué tipo de IVA corresponde a cada obra.</small>
+</section>
+
+<section>
+<h2>5. Resultado del presupuesto</h2>
+<div id="result"></div>
+</section>
+
+<p style="text-align:center;color:#dfbd73">PRESUPINTOR · Versión de prueba</p>
+
+<script>
+const num=id=>Number(document.getElementById(id).value);
+const euro=n=>n.toLocaleString("es-ES",{style:"currency",currency:"EUR"});
+const fmt=n=>n.toLocaleString("es-ES",{maximumFractionDigits:2});
+
+function addRoom(){
+const room=document.createElement("div");
+room.className="room";
+room.innerHTML=`
+<label>Nombre de habitación
+<input value="Habitación"></label>
+<div class="grid">
+<label>Largo (m)
+<input class="l" type="number" min="0.01" step="any" value="4"></label>
+<label>Ancho (m)
+<input class="w" type="number" min="0.01" step="any" value="3"></label>
+<label>Altura (m)
+<input class="h" type="number" min="0.01" step="any" value="2.5"></label>
+<label>Puertas y ventanas (m²)
+<input class="o" type="number" min="0" step="any" value="0"></label>
+<label>Pintar paredes
+<select class="wall">
+<option value="1">Sí</option>
+<option value="0">No</option>
+</select></label>
+<label>Pintar techo
+<select class="ceil">
+<option value="1">Sí</option>
+<option value="0">No</option>
+</select></label>
+</div>
+<button onclick="this.parentElement.remove();calc()">Eliminar habitación</button>`;
+document.getElementById("rooms").appendChild(room);
+calc();
+}
+
+function calc(){
+const result=document.getElementById("result");
+let walls=0,ceilings=0,floor=0;
+
+if([...document.querySelectorAll('input[type="number"]')].some(i=>!i.checkValidity()||i.value==="")){
+result.textContent="Revisa los valores introducidos.";
+return;
+}
+
+for(const room of document.querySelectorAll(".room")){
+const v=c=>Number(room.querySelector("."+c).value);
+const gross=2*(v("l")+v("w"))*v("h");
+if(v("o")>gross){
+result.textContent="Revisa la superficie de puertas y ventanas.";
+return;
+}
+walls+=(gross-v("o"))*v("wall");
+ceilings+=v("l")*v("w")*v("ceil");
+floor+=v("l")*v("w");
+}
+
+const area=walls+ceilings;
+if(area<=0){
+result.textContent="Añade una superficie para pintar.";
+return;
+}
+
+const liters=area*num("hands")/num("rend")*(1+num("waste")/100);
+const hours=num("workers")*num("days")*num("hours");
+const paint=liters*num("paint");
+const labor=hours*num("labor");
+const cost=paint+labor+num("protect")+num("other");
+const sale=cost/(1-num("margin")/100);
+const vat=sale*num("vat")/100;
+
+result.innerHTML=`
+<p>Superficie del suelo: ${fmt(floor)} m²</p>
+<p>Paredes netas: ${fmt(walls)} m²</p>
+<p>Techos: ${fmt(ceilings)} m²</p>
+<p>Total a pintar: ${fmt(area)} m²</p>
+<hr>
+<p>Pintura necesaria: ${fmt(liters)} litros</p>
+<p>Coste pintura: ${euro(paint)}</p>
+<p>Horas totales: ${fmt(hours)}</p>
+<p>Coste mano de obra: ${euro(labor)}</p>
+<p>Protección y consumibles: ${euro(num("protect"))}</p>
+<p>Otros gastos: ${euro(num("other"))}</p>
+<hr>
+<p>Coste total estimado: ${euro(cost)}</p>
+<p>Beneficio estimado antes de impuestos: ${euro(sale-cost)}</p>
+<p>Precio sin IVA: ${euro(sale)}</p>
+<p>IVA: ${euro(vat)}</p>
+<p>PRECIO FINAL AL CLIENTE</p>
+<div class="total">${euro(sale+vat)}</div>`;
+}
+
+document.addEventListener("input",calc);
+document.addEventListener("change",calc);
+addRoom();
+</script>
+</body>
+</html>
+
